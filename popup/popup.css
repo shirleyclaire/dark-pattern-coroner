@@ -1,0 +1,158 @@
+:root {
+  --bg: #0b1220;
+  --panel: #0f1a2f;
+  --border: rgba(255, 255, 255, 0.08);
+  --text: rgba(255, 255, 255, 0.92);
+  --muted: rgba(255, 255, 255, 0.72);
+  --hint: rgba(255, 255, 255, 0.55);
+  --primary: #4f8cff;
+  --primary-hover: #3b79f2;
+  --secondary: rgba(255, 255, 255, 0.08);
+  --secondary-hover: rgba(255, 255, 255, 0.12);
+  --danger: #ff4d4f;
+  --input-bg: rgba(255, 255, 255, 0.06);
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+
+html,
+body {
+  width: 400px;
+  min-height: 300px;
+  max-height: 580px;
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, Arial, "Apple Color Emoji",
+    "Segoe UI Emoji";
+  overflow: hidden;
+}
+
+#app {
+  width: 400px;
+  min-height: 300px;
+  max-height: 580px;
+  background: linear-gradient(180deg, rgba(79, 140, 255, 0.08), rgba(0, 0, 0, 0)) , var(--bg);
+}
+
+.hidden {
+  display: none;
+}
+
+.state {
+  padding: 16px;
+  box-sizing: border-box;
+}
+
+.app-title {
+  margin: 0 0 6px 0;
+  font-size: 18px;
+  letter-spacing: 0.2px;
+}
+
+.tagline {
+  margin: 0 0 14px 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.label {
+  margin: 0 0 10px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.hint {
+  margin: 10px 0 0 0;
+  color: var(--hint);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+input[type="password"] {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--input-bg);
+  color: var(--text);
+  outline: none;
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  margin-bottom: 10px;
+}
+
+input[type="password"]::placeholder {
+  color: rgba(255, 255, 255, 0.35);
+}
+
+button {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 13px;
+  letter-spacing: 0.2px;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: var(--primary);
+  color: #081023;
+  border-color: rgba(255, 255, 255, 0.06);
+  box-shadow: 0 10px 20px rgba(79, 140, 255, 0.25);
+  margin-bottom: 10px;
+}
+
+.btn-primary:hover {
+  background: var(--primary-hover);
+}
+
+.btn-secondary {
+  background: var(--secondary);
+  color: var(--text);
+}
+
+.btn-secondary:hover {
+  background: var(--secondary-hover);
+}
+
+.error-text {
+  color: var(--danger);
+  margin: 0 0 12px 0;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.loading-text {
+  margin: 12px 0 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.spinner {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.16);
+  border-top-color: var(--primary);
+  margin: 42px auto 0 auto;
+  animation: dpc-spin 0.85s linear infinite;
+}
+
+@keyframes dpc-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+

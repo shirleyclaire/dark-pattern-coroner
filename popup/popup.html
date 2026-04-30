@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <div id="app">
+      <!-- State: api_key_missing -->
+      <div id="state-apikey" class="state hidden">
+        <p class="label">Enter your Gemini API Key to get started:</p>
+        <input type="password" id="apikey-input" placeholder="AIza..." />
+        <button id="apikey-save">Save Key</button>
+        <p class="hint">Get a free key at aistudio.google.com</p>
+      </div>
+
+      <!-- State: idle -->
+      <div id="state-idle" class="state hidden">
+        <h1 class="app-title">Dark Pattern Coroner</h1>
+        <p class="tagline">Detecting manipulative UI in real time</p>
+        <button id="btn-scan" class="btn-primary">Scan This Page</button>
+        <button id="btn-demo" class="btn-secondary">Try Demo</button>
+      </div>
+
+      <!-- State: loading -->
+      <div id="state-loading" class="state hidden">
+        <div class="spinner"></div>
+        <p class="loading-text">Scanning for dark patterns...</p>
+      </div>
+
+      <!-- State: results — empty shell, populated by popup.js -->
+      <div id="state-results" class="state hidden">
+        <div id="results-container"></div>
+      </div>
+
+      <!-- State: error -->
+      <div id="state-error" class="state hidden">
+        <p id="error-message" class="error-text"></p>
+        <button id="btn-retry" class="btn-secondary">Retry</button>
+      </div>
+    </div>
+    <script src="popup.js"></script>
+  </body>
+</html>
+
