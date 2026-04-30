@@ -72,9 +72,31 @@ async function init() {
       showState("loading");
       try {
         const resp = await chrome.runtime.sendMessage({ type: "CAPTURE_FULL_PAYLOAD" });
-        console.log("[DPC] Full payload received:", resp);
-        // Results rendering comes in Prompt 4.
-        showState("idle");
+        if (resp && resp.error) {
+          console.error("[DPC] Scan error:", resp.error);
+          setError(String(resp.error));
+          return;
+        }
+
+        if (!resp || !resp.geminiResponse) {
+          console.error("[DPC] Missing geminiResponse in scan payload.", resp);
+          setError("Scan failed: missing Gemini response.");
+          return;
+        }
+
+        if (resp.geminiResponse && resp.geminiResponse.error) {
+          console.error("[DPC] Gemini error:", resp.geminiResponse.error);
+          setError(String(resp.geminiResponse.error));
+          return;
+        }
+
+        console.log("[DPC] Gemini response:", resp.geminiResponse);
+
+        const patterns = Array.isArray(resp.geminiResponse.patterns_detected) ? resp.geminiResponse.patterns_detected : [];
+        const count = Number(patterns.length) || 0;
+        const container = document.getElementById("results-container");
+        if (container) container.textContent = `Found ${count} patterns`;
+        showState("results");
       } catch (err) {
         console.error("[DPC] CAPTURE_FULL_PAYLOAD failed.", err);
         setError("Scan failed. Please try again.");

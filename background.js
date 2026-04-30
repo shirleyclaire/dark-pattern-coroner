@@ -2,6 +2,14 @@
 
 let lastScanTimestampMs = 0;
 
+// MV3 service workers can't use ES module imports directly.
+// We load shared logic via importScripts() and use globals it registers.
+try {
+  importScripts("lib/validator.js", "lib/geminiClient.js");
+} catch (err) {
+  console.error("[DPC] Failed to importScripts for Gemini modules.", err);
+}
+
 function arrayBufferToBase64(buffer) {
   const bytes = new Uint8Array(buffer);
   let binary = "";
@@ -120,6 +128,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           return;
         }
 
+        if (domSignals && domSignals.extractionError) {
+          sendResponse({
+            error: `[DPC] DOM extraction error: ${domSignals.errorMessage || "Unknown error"}`
+          });
+          return;
+        }
+
         let screenshotDataUrl = "";
         try {
           screenshotDataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" });
@@ -141,13 +156,15 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         const pageUrl = typeof domSignals.pageUrl === "string" ? domSignals.pageUrl : "";
         const pageTitle = typeof domSignals.pageTitle === "string" ? domSignals.pageTitle : "";
 
-        sendResponse({
-          screenshot: base64,
-          domSignals,
-          pageText,
-          pageUrl,
-          pageTitle
-        });
+        const analyze = globalThis.__DPC_analyzeScreenshot;
+        if (typeof analyze !== "function") {
+          sendResponse({ error: "[DPC] Gemini client not loaded" });
+          return;
+        }
+
+        const geminiResponse = await analyze(base64, pageText, domSignals);
+
+        sendResponse({ geminiResponse, domSignals, pageUrl, pageTitle });
         return;
       }
 
