@@ -18,6 +18,20 @@ let scanState = {
 
 let demoIndex = 0;
 let lastScanTimestamp = null;
+let isScanInFlight = false;
+
+function makeInitialScanState() {
+  return {
+    geminiResponse: null,
+    patternsDetected: null,
+    languageMismatch: false,
+    mixedScript: false,
+    currentPersona: "general",
+    lastScanResult: null,
+    isDemoMode: false,
+    demoScenarioName: ""
+  };
+}
 
 function nowTimestamp() {
   const d = new Date();
@@ -49,6 +63,34 @@ function setScanCooldown(btn, ms) {
   }, ms);
 }
 
+function validateAndSanitizeGeminiResponse(geminiResponse) {
+  if (!geminiResponse || typeof geminiResponse !== "object") {
+    return { ok: false, sanitized: null };
+  }
+
+  if (!Array.isArray(geminiResponse.patterns_detected)) {
+    return { ok: false, sanitized: null };
+  }
+
+  const cleaned = geminiResponse.patterns_detected.filter((p) => {
+    if (!p || typeof p !== "object") return false;
+    if (typeof p.pattern_id !== "string") return false;
+    if (typeof p.confidence !== "number") return false;
+    if (typeof p.plain_explanation !== "string") return false;
+    if (typeof p.protective_action !== "string") return false;
+    if (typeof p.why_this_matters !== "string") return false;
+    return true;
+  });
+
+  return {
+    ok: true,
+    sanitized: {
+      ...geminiResponse,
+      patterns_detected: cleaned
+    }
+  };
+}
+
 function clearResultsContainer() {
   const container = document.getElementById("results-container");
   if (!container) return null;
@@ -71,7 +113,7 @@ function confidenceLabel(conf) {
 
 function severityDotClass(rawScore) {
   if (rawScore > 12) return "severity-dot severity-red";
-  if (rawScore >= 7) return "severity-dot severity-orange";
+  if (rawScore > 7 && rawScore <= 12) return "severity-dot severity-orange";
   return "severity-dot severity-yellow";
 }
 
@@ -88,6 +130,11 @@ function findGeminiPattern(geminiResponse, patternId) {
  * @param {string} scenarioName
  */
 function renderResults(scorerResult, geminiResponse, isDemoMode, scenarioName) {
+  if (!scanState || typeof scanState !== "object") {
+    setError("Analysis failed. Please retry.");
+    return;
+  }
+
   const container = clearResultsContainer();
   if (!container) return;
 
@@ -168,22 +215,20 @@ function renderResults(scorerResult, geminiResponse, isDemoMode, scenarioName) {
   const scored = scorerResult && Array.isArray(scorerResult.patternScores) ? [...scorerResult.patternScores] : [];
   scored.sort((a, b) => (b.rawScore || 0) - (a.rawScore || 0));
 
-  if (noPatternsFound || scored.length === 0) {
-    if (!noPatternsFound && patternsDetectedArr.length === 0) {
-      // Partial scan state
-      const box = el("div", "empty-state empty-state-amber");
-      box.appendChild(el("div", "empty-icon", "⚠"));
-      box.appendChild(el("div", "empty-title", "Partial scan — results unclear"));
-      box.appendChild(el("div", "empty-sub", "Could not fully analyze this page. Review it manually."));
-      container.appendChild(box);
-    } else {
-      // No patterns state
-      const box = el("div", "empty-state empty-state-green");
-      box.appendChild(el("div", "empty-icon", "✅"));
-      box.appendChild(el("div", "empty-title", "No manipulative patterns detected"));
-      box.appendChild(el("div", "empty-sub", "This page appears safe. Stay cautious on any financial site."));
-      container.appendChild(box);
-    }
+  // Partial scan MUST take precedence (exact condition).
+  if (patternsDetectedArr.length === 0 && noPatternsFound === false) {
+    const box = el("div", "empty-state empty-state-amber");
+    box.appendChild(el("div", "empty-icon", "⚠"));
+    box.appendChild(el("div", "empty-title", "Partial scan — results unclear"));
+    box.appendChild(el("div", "empty-sub", "Could not fully analyze this page. Review it manually."));
+    container.appendChild(box);
+  } else if (noPatternsFound || scored.length === 0) {
+    // No patterns state
+    const box = el("div", "empty-state empty-state-green");
+    box.appendChild(el("div", "empty-icon", "✅"));
+    box.appendChild(el("div", "empty-title", "No manipulative patterns detected"));
+    box.appendChild(el("div", "empty-sub", "This page appears safe. Stay cautious on any financial site."));
+    container.appendChild(box);
   } else {
     const list = el("div", "pattern-list");
     for (const s of scored) {
@@ -204,6 +249,10 @@ function renderResults(scorerResult, geminiResponse, isDemoMode, scenarioName) {
       card.appendChild(row);
 
       const gp = findGeminiPattern(geminiResponse, s.pattern_id) || {};
+      if (typeof gp.evidence === "string" && gp.evidence.trim()) {
+        console.log("[DPC] Evidence:", s.pattern_id, gp.evidence);
+        card.title = gp.evidence;
+      }
       card.appendChild(el("div", "plain-explanation", gp.plain_explanation || "This pattern may affect your experience."));
 
       const why = el("div", "why-matters-box");
@@ -228,6 +277,7 @@ function renderResults(scorerResult, geminiResponse, isDemoMode, scenarioName) {
     scanAgain.href = "#";
     scanAgain.addEventListener("click", (e) => {
       e.preventDefault();
+      resetScanStateForRealScan();
       doRealScan();
     });
     footer.appendChild(scanAgain);
@@ -241,13 +291,86 @@ function renderResults(scorerResult, geminiResponse, isDemoMode, scenarioName) {
 window.__DPC = window.__DPC || {};
 window.__DPC.renderResults = renderResults;
 
+function renderFallbackSafetyCheck(domSignals, reasonText) {
+  const container = clearResultsContainer();
+  if (!container) return;
+
+  const header = el("div", "sticky-header");
+  const headerTop = el("div", "header-top");
+  headerTop.appendChild(el("div", "app-name-small", "Dark Pattern Coroner"));
+  header.appendChild(headerTop);
+  header.appendChild(el("div", "scenario-name", "Basic Safety Check"));
+  container.appendChild(header);
+
+  const banner = el("div", "language-banner");
+  banner.appendChild(el("div", "language-banner-top", "⚠ AI analysis failed. Showing basic safety check."));
+  if (reasonText) banner.appendChild(el("div", "language-banner-sub", reasonText));
+  container.appendChild(banner);
+
+  const checked = Number(domSignals && domSignals.checkedCheckboxesCount) || 0;
+  const timers = Number(domSignals && domSignals.visibleTimers) || 0;
+  const list = el("div", "pattern-list");
+
+  const card1 = el("div", "pattern-card");
+  card1.appendChild(el("div", "pattern-name", "Pre-checked checkboxes"));
+  card1.appendChild(
+    el(
+      "div",
+      "plain-explanation",
+      checked > 0
+        ? `Found ${checked} pre-checked checkbox(es). Review consent boxes before proceeding.`
+        : "No pre-checked checkboxes detected."
+    )
+  );
+  list.appendChild(card1);
+
+  const card2 = el("div", "pattern-card");
+  card2.appendChild(el("div", "pattern-name", "Countdown pressure"));
+  card2.appendChild(
+    el(
+      "div",
+      "plain-explanation",
+      timers > 0
+        ? `Found ${timers} timer element(s). Timers can create pressure to decide quickly.`
+        : "No visible countdown timers detected."
+    )
+  );
+  list.appendChild(card2);
+
+  container.appendChild(list);
+  lastScanTimestamp = nowTimestamp();
+
+  const footer = el("div", "results-footer");
+  footer.appendChild(el("div", "scanned-at", `Scanned at ${lastScanTimestamp}`));
+  const scanAgain = el("a", "scan-again-link", "Scan again");
+  scanAgain.href = "#";
+  scanAgain.addEventListener("click", (e) => {
+    e.preventDefault();
+    resetScanStateForRealScan();
+    doRealScan();
+  });
+  footer.appendChild(scanAgain);
+  container.appendChild(footer);
+
+  showState("results");
+}
+
+function resetScanStateForRealScan() {
+  scanState = makeInitialScanState();
+  scanState.isDemoMode = false;
+}
+
 async function doRealScan() {
+  if (isScanInFlight) {
+    console.warn("[DPC] Scan already in progress, ignoring duplicate request.");
+    return;
+  }
+
   const scanBtn = document.getElementById("btn-scan");
   setScanCooldown(scanBtn, 3000);
+  isScanInFlight = true;
   showState("loading");
-
-  scanState.isDemoMode = false;
-  scanState.demoScenarioName = "";
+  resetScanStateForRealScan();
 
   try {
     const resp = await chrome.runtime.sendMessage({ type: "CAPTURE_FULL_PAYLOAD" });
@@ -259,17 +382,23 @@ async function doRealScan() {
 
     if (!resp || !resp.geminiResponse) {
       console.error("[DPC] Missing geminiResponse in scan payload.", resp);
-      setError("Scan failed: missing Gemini response.");
+      renderFallbackSafetyCheck(resp && resp.domSignals ? resp.domSignals : null, "Scan payload was incomplete.");
       return;
     }
 
     if (resp.geminiResponse && resp.geminiResponse.error) {
       console.error("[DPC] Gemini error:", resp.geminiResponse.error);
-      setError(String(resp.geminiResponse.error));
+      renderFallbackSafetyCheck(resp.domSignals || null, String(resp.geminiResponse.error));
       return;
     }
 
-    const geminiResponse = resp.geminiResponse;
+    const validated = validateAndSanitizeGeminiResponse(resp.geminiResponse);
+    if (!validated.ok || !validated.sanitized) {
+      setError("Analysis failed. Please retry.");
+      return;
+    }
+
+    const geminiResponse = validated.sanitized;
     const patternsDetected = Array.isArray(geminiResponse.patterns_detected) ? geminiResponse.patterns_detected : [];
     const domSignals = resp.domSignals || null;
 
@@ -278,7 +407,7 @@ async function doRealScan() {
 
     scanState.geminiResponse = geminiResponse;
     scanState.patternsDetected = patternsDetected;
-    scanState.languageMismatch = Boolean(lang.languageMismatch);
+    scanState.languageMismatch = Boolean(geminiResponse.language_mismatch) || Boolean(lang.languageMismatch);
     scanState.mixedScript = Boolean(lang.mixedScript);
     // Keep currentPersona as-is; default is "general"
 
@@ -296,6 +425,8 @@ async function doRealScan() {
   } catch (err) {
     console.error("[DPC] CAPTURE_FULL_PAYLOAD failed.", err);
     setError("Scan failed. Please try again.");
+  } finally {
+    isScanInFlight = false;
   }
 }
 
@@ -309,17 +440,24 @@ function runDemoCycle() {
   const scenario = scenarios[demoIndex % scenarios.length];
   demoIndex += 1;
 
+  scanState = makeInitialScanState();
   scanState.isDemoMode = true;
   scanState.demoScenarioName = scenario.scenarioName || "";
-  scanState.geminiResponse = scenario.geminiResponse || null;
+
+  const validated = validateAndSanitizeGeminiResponse(scenario.geminiResponse || null);
+  if (!validated.ok || !validated.sanitized) {
+    setError("Analysis failed. Please retry.");
+    return;
+  }
+  scanState.geminiResponse = validated.sanitized;
   scanState.patternsDetected =
-    scenario && scenario.geminiResponse && Array.isArray(scenario.geminiResponse.patterns_detected)
-      ? scenario.geminiResponse.patterns_detected
+    scenario && validated.sanitized && Array.isArray(validated.sanitized.patterns_detected)
+      ? validated.sanitized.patterns_detected
       : [];
 
   const detect = window.__DPC && window.__DPC.detectLanguageMismatch;
   const lang = typeof detect === "function" ? detect(scanState.geminiResponse, scenario.domSignals || null) : { languageMismatch: false, mixedScript: false };
-  scanState.languageMismatch = Boolean(lang.languageMismatch);
+  scanState.languageMismatch = Boolean(scanState.geminiResponse.language_mismatch) || Boolean(lang.languageMismatch);
   scanState.mixedScript = Boolean(lang.mixedScript);
 
   scanState.currentPersona = "general";

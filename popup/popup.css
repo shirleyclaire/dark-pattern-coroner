@@ -170,9 +170,10 @@ button:disabled {
 .sticky-header {
   position: sticky;
   top: 0;
-  z-index: 10;
-  background: var(--bg);
+  z-index: 20;
+  background: #ffffff;
   padding-bottom: 10px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
 }
 
 .header-top {
@@ -184,7 +185,7 @@ button:disabled {
 
 .app-name-small {
   font-size: 12px;
-  color: var(--hint);
+  color: #4b5563;
   letter-spacing: 0.2px;
 }
 
@@ -201,7 +202,7 @@ button:disabled {
 .scenario-name {
   margin-top: 6px;
   font-size: 12px;
-  color: var(--hint);
+  color: #6b7280;
 }
 
 .score-section {
